@@ -439,6 +439,91 @@ local function teamAim(player)
 	return true
 end
 
+local function spawnKillEffect(position)
+	local roll = math.random(1, 3)
+	if roll == 1 then
+		local part = Instance.new("Part")
+		part.Shape = Enum.PartType.Ball
+		part.Size = Vector3.new(1, 1, 1)
+		part.Position = position
+		part.Anchored = true
+		part.CanCollide = false
+		part.Material = Enum.Material.Neon
+		part.Color = Color3.fromRGB(255, 120, 220)
+		part.Transparency = 0.1
+		part.Parent = workspace
+		local light = Instance.new("PointLight")
+		light.Color = part.Color
+		light.Range = 20
+		light.Brightness = 5
+		light.Parent = part
+		TweenService:Create(part, TweenInfo.new(0.7, Enum.EasingStyle.Quad), {
+			Size = Vector3.new(14, 14, 14),
+			Transparency = 1
+		}):Play()
+		TweenService:Create(light, TweenInfo.new(0.7), {Brightness = 0, Range = 0}):Play()
+		task.delay(0.7, function() part:Destroy() end)
+	elseif roll == 2 then
+		local part = Instance.new("Part")
+		part.Shape = Enum.PartType.Ball
+		part.Size = Vector3.new(2, 2, 2)
+		part.Position = position
+		part.Anchored = true
+		part.CanCollide = false
+		part.Material = Enum.Material.ForceField
+		part.Color = Color3.fromRGB(180, 120, 255)
+		part.Transparency = 0.5
+		part.Parent = workspace
+		TweenService:Create(part, TweenInfo.new(1.2, Enum.EasingStyle.Sine), {
+			Size = Vector3.new(10, 10, 10),
+			Transparency = 1
+		}):Play()
+		task.delay(1.2, function() part:Destroy() end)
+	else
+		local part = Instance.new("Part")
+		part.Size = Vector3.new(1, 1, 1)
+		part.Position = position
+		part.Anchored = true
+		part.CanCollide = false
+		part.Transparency = 1
+		part.Parent = workspace
+		local fire = Instance.new("Fire")
+		fire.Size = 8
+		fire.Heat = 10
+		fire.Color = Color3.fromRGB(255, 120, 60)
+		fire.SecondaryColor = Color3.fromRGB(255, 200, 80)
+		fire.Parent = part
+		local light = Instance.new("PointLight")
+		light.Color = Color3.fromRGB(255, 140, 60)
+		light.Range = 16
+		light.Brightness = 4
+		light.Parent = part
+		task.delay(1.2, function() part:Destroy() end)
+	end
+end
+
+local function attachDeathEffect(player)
+	local function hookCharacter(char)
+		local humanoid = char:WaitForChild("Humanoid", 5)
+		if not humanoid then return end
+		humanoid.Died:Connect(function()
+			local pos = (char:FindFirstChild("HumanoidRootPart") and char.HumanoidRootPart.Position)
+				or (char:FindFirstChild("Head") and char.Head.Position)
+				or char:GetPivot().Position
+			spawnKillEffect(pos)
+		end)
+	end
+	if player.Character then hookCharacter(player.Character) end
+	player.CharacterAdded:Connect(hookCharacter)
+end
+
+for _, p in ipairs(Players:GetPlayers()) do
+	if p ~= localPlayer then attachDeathEffect(p) end
+end
+Players.PlayerAdded:Connect(function(p)
+	if p ~= localPlayer then attachDeathEffect(p) end
+end)
+
 local visRayParams = RaycastParams.new()
 visRayParams.FilterType = Enum.RaycastFilterType.Exclude
 visRayParams.IgnoreWater = true
@@ -487,6 +572,19 @@ local function createBox(parentGui, tracerParent, adornee, nameText, enabled)
 	stroke.Thickness = 2
 	stroke.Parent = frame
 
+	local hpBg = Instance.new("Frame")
+	hpBg.Size = UDim2.new(0.9, 0, 0.03, 0)
+	hpBg.Position = UDim2.new(0.05, 0, 0.86, 0)
+	hpBg.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
+	hpBg.BorderSizePixel = 0
+	hpBg.Parent = billboard
+
+	local hpFill = Instance.new("Frame")
+	hpFill.Size = UDim2.new(1, 0, 1, 0)
+	hpFill.BackgroundColor3 = Color3.fromRGB(0, 255, 120)
+	hpFill.BorderSizePixel = 0
+	hpFill.Parent = hpBg
+
 	local dl = Instance.new("TextLabel")
 	dl.Size = UDim2.new(1, 0, 0.13, 0)
 	dl.Position = UDim2.new(0, 0, 0.87, 0)
@@ -506,7 +604,7 @@ local function createBox(parentGui, tracerParent, adornee, nameText, enabled)
 	tracer.Visible = false
 	tracer.Parent = tracerParent
 
-	return {billboard = billboard, stroke = stroke, nameLabel = nl, distLabel = dl, tracerLine = tracer, player = nil}
+	return {billboard = billboard, stroke = stroke, nameLabel = nl, distLabel = dl, hpFill = hpFill, hpBg = hpBg, tracerLine = tracer, player = nil}
 end
 
 local function setupPlayer(player)
@@ -655,6 +753,18 @@ RunService.RenderStepped:Connect(function()
 				t.stroke.Color = c
 				t.nameLabel.TextColor3 = c
 				t.distLabel.TextColor3 = c
+				local h = model:FindFirstChildOfClass("Humanoid")
+				if h and t.hpFill then
+					local ratio = math.clamp(h.Health / math.max(h.MaxHealth, 1), 0, 1)
+					t.hpFill.Size = UDim2.new(ratio, 0, 1, 0)
+					if ratio > 0.5 then
+						t.hpFill.BackgroundColor3 = Color3.fromRGB(0, 255, 120)
+					elseif ratio > 0.25 then
+						t.hpFill.BackgroundColor3 = Color3.fromRGB(255, 200, 0)
+					else
+						t.hpFill.BackgroundColor3 = Color3.fromRGB(255, 60, 60)
+					end
+				end
 				local ignore = {model}
 				if localPlayer.Character then table.insert(ignore, localPlayer.Character) end
 				rayParams.FilterDescendantsInstances = ignore
